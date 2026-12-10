@@ -1,0 +1,117 @@
+---
+title: "Arbeidskrav 7 - analyser til oppgave i statistisk inferens"
+author: "Merete Sustad Lien"
+date: "12.18.2026"
+execute: 
+  warning: false
+  message: false
+  echo: true
+format: pdf
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+## Arbeidskrav 7 - Statistisk inferens
+
+Punkt 3.2: Klargjøring av data
+
+```{r}
+library(tidyverse) #pakke for datahåndtering og visualisering
+library(exscidata) #pakke som inneholder datasettet
+library(ggplot2) #pakke for visualisering og figurer
+
+data_filtrering <- exscidata::strengthvolume |> 
+  
+#beholder kun øvelsen legpress
+  filter(exercise == "legpress", 
+         
+#beholder kun pre- og postmåling
+         time %in% c("pre", "post")) |> 
+  
+#beholder kun variablene jeg trenger
+  select(participant, sets, time, load) |> 
+  
+#lager egne kolonner for pre og post
+  pivot_wider(names_from = time, values_from = load) |> 
+  
+#beregner styrkeøkning fra pre til post
+  mutate(endring = post - pre) |> 
+  
+#beholder deltaker, volum og styrkeøkning
+  select(participant, sets, endring) |> 
+  
+#lager egne kolonner for single og multiple
+  pivot_wider(names_from = sets, values_from = endring) |> 
+  
+#beregner hvor mye bedre multiple er enn single
+  mutate(differanse = multiple - single) |> 
+  
+#fjerner manglende observasjoner
+  drop_na() 
+```
+
+Punkt 3.3: Frekventistisk analyse
+
+```{r}
+#én-utvalgs t-test og lagrer resultatet i objektet resultat_ttest
+ttest_resultat <- t.test( 
+  
+#variabelen som analyseres. 
+  data_filtrering$differanse,  
+  
+#Tester om gjennomsnittlig differanse er forskjellig fra 0.
+  mu = 0) 
+
+#skriver ut resultatene av t-testen i konsollen.
+ttest_resultat 
+```
+
+Punkt 3.4: Bayesiansk analyse
+
+```{r}
+library(BayesFactor)
+
+#Bayesiansk én-utvalgs t-test med nullhypotese mu = 0
+bayes_resultat <- ttestBF(
+  
+#Variabelen som analyseres
+  x = data_filtrering$differanse,
+  
+#nullhypotesen
+  mu = 0
+)
+
+#Skriver ut Bayesfaktoren (BF10)
+bayes_resultat
+
+#trekker fra 10 000 utvalg fra posterior-fordelingen
+#for å estimere parameterverdier
+posterior_resultat <- posterior(bayes_resultat, iterations = 10000)
+
+#Viser gjennomsnitt, standardavvik og 95% kredibilitetsintervall
+summary(posterior_resultat)
+
+```
+
+Punkt 3.4: Visualisering
+
+```{r}
+ggplot(data_filtrering |> 
+         pivot_longer(c(single, multiple),
+                      names_to = "sets",
+                      values_to = "endring") |> 
+         mutate(sets = factor(sets, 
+                              levels = c("single", "multiple"))),
+       aes(x = sets,
+           y = endring,
+           fill = sets)) + 
+  geom_boxplot() +
+  
+  labs(
+    x = "Antall treningssett",
+    y = "Styrkeøkning (kg)",
+    fill = "Treningsvolum"
+  )
+
+```
